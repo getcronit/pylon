@@ -252,6 +252,17 @@ const wrapResolver = (
     return results
   }
 
+  // 4b. STREAMS: Async iterables (subscription sources, e.g. the
+  // pubSub.subscribe() repeater or an async generator). Pass through
+  // untouched: GraphQL's subscription execution iterates the source and
+  // the per-payload `resolve` step applies the selection set to each
+  // yielded value via default field resolution. Mapping the iterable
+  // through the object branch would flatten it to `{}` and break
+  // object-typed subscription fields.
+  if (typeof (resolver as any)[Symbol.asyncIterator] === 'function') {
+    return resolver
+  }
+
   // 5. EXECUTABLES: Functions
   // >>> THIS IS THE OPTIMIZATION <<<
   // We only activate ALS here, right before calling the user's function.
