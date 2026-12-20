@@ -101,4 +101,23 @@ describe('with an issuer', () => {
     const starts = fetch.mock.calls.filter(([url]) => url.endsWith(DISCOVERY))
     expect(starts).toHaveLength(2)
   })
+
+  it('reads the roles from the claim Zitadel sends them in', async () => {
+    const issuer = 'https://roles.zitadel.test'
+    const {answers} = stubIssuer(issuer)
+    answers['/introspect'] = () =>
+      Response.json({
+        active: true,
+        sub: 'u_1',
+        'urn:zitadel:iam:org:project:roles': {
+          admin: {'2801': 'acme.zitadel.test'},
+          editor: {'2801': 'acme.zitadel.test'}
+        }
+      })
+    const app = await boot(issuer)
+
+    const res = await app.request('/me', {headers})
+
+    expect(await res.json()).toMatchObject({roles: ['admin', 'editor']})
+  })
 })
