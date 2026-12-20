@@ -46,3 +46,17 @@ export async function post(
     body: JSON.stringify({query, variables})
   })
 }
+
+/** Runs a subscription to its end and returns the result of every event. */
+export async function subscribe(
+  app: Pylon<any>,
+  query: string,
+  {variables, headers}: RequestOptions = {}
+): Promise<any[]> {
+  const res = await post(app, query, {
+    variables,
+    headers: {accept: 'text/event-stream', ...headers}
+  })
+  const events = (await res.text()).matchAll(/^data: (.+)$/gm)
+  return [...events].map(([, data]) => JSON.parse(data))
+}
