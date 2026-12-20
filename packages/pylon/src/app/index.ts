@@ -1,4 +1,5 @@
 import {Hono, MiddlewareHandler} from 'hono'
+import {getRuntimeKey} from 'hono/adapter'
 import {except} from 'hono/combine'
 import {compress} from 'hono/compress'
 import {HTTPException} from 'hono/http-exception'
@@ -317,7 +318,9 @@ export class Pylon<G extends Resolvers = {}> extends Hono<Env> {
     if (this.basePipelineInstalled) return
     this.basePipelineInstalled = true
 
-    this.use('*', compress())
+    // Not on workerd: it encodes a body itself when the response names a `Content-Encoding`,
+    // so a body that is already compressed would reach the client gzipped twice.
+    if (getRuntimeKey() !== 'workerd') this.use('*', compress())
 
     this.use('*', async (c, next) => {
       return new Promise((resolve, reject) => {
