@@ -6,6 +6,7 @@ import {
   getRootLogger,
   type LogRecord
 } from '@/core/logger'
+import {bootGraphql, subscribe} from './_graphql-app'
 
 const original = getRootLogger()
 let captured: LogRecord[] = []
@@ -69,5 +70,39 @@ describe('graphql error logging (useGraphqlErrorLogger)', () => {
     expect((err?.err as {message?: string}).message).toBe('resolver failed')
     expect(dbg?.level).toBe('debug')
     expect(dbg?.message).toBe('bad query')
+  })
+
+  it('logs the errors of a subscription', async () => {
+    const app = await bootGraphql(
+      `type Query { hello: String }
+       type Subscription { event: Int, stream: Int, resolver: Int }`,
+      {
+        Query: {hello: () => 'world'},
+        Subscription: {
+          event: async function* () {
+            yield 'not a number'
+          },
+          stream: async function* () {
+            yield 1
+            throw new Error('stream failed')
+          },
+          resolver: () => {
+            throw new Error('resolver failed')
+          }
+        }
+      },
+      {logger: {sink: r => captured.push(r)}}
+    )
+
+    await subscribe(app, 'subscription { event }')
+    await subscribe(app, 'subscription { stream }')
+    await subscribe(app, 'subscription { resolver }')
+
+    const logged = captured.filter(r => r.msg === 'graphql error')
+    expect(logged.map(r => [r.level, (r.err as Error).message])).toEqual([
+      ['error', 'Int cannot represent non-integer value: "not a number"'],
+      ['error', 'stream failed'],
+      ['error', 'resolver failed']
+    ])
   })
 })
