@@ -62,4 +62,15 @@ describe('generated server entry', () => {
     const res = await app.request('/graphql?query={__typename}')
     expect(await res.json()).toEqual({data: {__typename: 'Query'}})
   })
+
+  it('makes Bun wait longer than the 12 s between two stream pings', async () => {
+    const {default: app} = await import(entry)
+    expect(app.idleTimeout).toBeGreaterThan(12)
+  })
+
+  it('keeps an idleTimeout the app has set', async () => {
+    await fs.appendFile(path.join(root, 'app.js'), 'app.idleTimeout = 120\n')
+    const {default: app} = await import(entry)
+    expect(app.idleTimeout).toBe(120)
+  })
 })

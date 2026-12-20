@@ -158,6 +158,11 @@ function serverBootstrap(appImport: string, configImport: string | null): string
     `// Bun (\`bun run\`), workerd (Wrangler) and Deno auto-serve this default export. In dev,\n` +
     `// \`pylon dev\` runs the app in-process (it never imports this glue). This keeps the\n` +
     `// artifact runtime-agnostic and free of import side effects.\n` +
+    `//\n` +
+    `// Bun reads its serve options off this export and closes a connection that is silent for\n` +
+    `// \`idleTimeout\` seconds. Its default (10) is shorter than the 12 s between two keep-alive\n` +
+    `// pings of a quiet subscription, so give it more. The other hosts ignore the option.\n` +
+    `__pylonApp.idleTimeout ??= 30\n` +
     `export default __pylonApp\n`
   )
 }
