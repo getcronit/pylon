@@ -185,9 +185,17 @@ export function useDatabase(options: UseDatabaseOptions = {}): Plugin {
         setSnowflakeNodeId(nodeLease.nodeId)
         // Free the slot on graceful shutdown (PM2 sends SIGINT/SIGTERM); a crash
         // is covered by the lease TTL. Best-effort — don't block or alter exit.
-        const onShutdown = () => void nodeLease?.release()
-        process.once('SIGINT', onShutdown)
-        process.once('SIGTERM', onShutdown)
+        // A listener replaces Node's default action, so the signal is raised again
+        // afterwards, unless somebody else listens for it and decides about the
+        // exit. Prepended, to see those before a `once` listener is gone.
+        const onShutdown = async (signal: NodeJS.Signals) => {
+          const handled = process.listenerCount(signal) > 0
+          const timeout = new Promise(r => setTimeout(r, 1000).unref())
+          await Promise.race([nodeLease?.release(), timeout])
+          if (!handled) process.kill(process.pid, signal)
+        }
+        process.prependOnceListener('SIGINT', onShutdown)
+        process.prependOnceListener('SIGTERM', onShutdown)
       } else if (typeof options.nodeId === 'number') {
         setSnowflakeNodeId(options.nodeId)
       }

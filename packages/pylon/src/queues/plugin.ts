@@ -75,10 +75,15 @@ export function useQueues(options: UseQueuesOptions = {}): QueuesPlugin {
       // keep firing (and, with Redis down, keep the event loop alive) after `Ctrl+C`
       // — so the dev server never has to know queues exist. `disconnect(false)` is
       // synchronous and returns even when Redis is unreachable, so it can't wedge exit.
-      const onShutdown = () => void closeConnection()
-      process.once('SIGINT', onShutdown)
-      process.once('SIGTERM', onShutdown)
-      process.once('SIGHUP', onShutdown)
+      // The signal is raised again afterwards unless somebody else listens for it.
+      const onShutdown = async (signal: NodeJS.Signals) => {
+        const handled = process.listenerCount(signal) > 0
+        await closeConnection()
+        if (!handled) process.kill(process.pid, signal)
+      }
+      process.prependOnceListener('SIGINT', onShutdown)
+      process.prependOnceListener('SIGTERM', onShutdown)
+      process.prependOnceListener('SIGHUP', onShutdown)
 
       // Optional ORM integration: bind the DB per job + wire the outbox.
       //
