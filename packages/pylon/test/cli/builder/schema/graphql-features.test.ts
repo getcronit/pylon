@@ -162,6 +162,38 @@ describe('GraphQL features — enums', () => {
     ])
     expect(ft(schema, 'Account', 'role')).toBe('Role!')
   })
+
+  it('numeric literal unions and numeric enums are numbers', () => {
+    const schema = schemaFor(`
+      type Level = 1 | 2 | 3
+      enum Priority { Low, High }
+      export const graphql = {
+        Query: {
+          level: (atLeast?: Level): Level => 1,
+          priority: (): Priority => Priority.Low,
+          offset: (): -1 | 0 | 1 | null => 0
+        }
+      }
+    `)
+    expect(ft(schema, 'Query', 'level')).toBe('Number!')
+    expect(ft(schema, 'Query', 'priority')).toBe('Number!')
+    expect(ft(schema, 'Query', 'offset')).toBe('Number')
+    const [atLeast] = schema.getQueryType()!.getFields().level.args
+    expect(String(atLeast.type)).toBe('Number')
+  })
+
+  it('literal unions of mixed types are JSON', () => {
+    const schema = schemaFor(`
+      export const graphql = {
+        Query: {
+          size: (): "auto" | 100 | 200 => "auto",
+          consent: (): boolean | "unset" => "unset"
+        }
+      }
+    `)
+    expect(ft(schema, 'Query', 'size')).toBe('JSON!')
+    expect(ft(schema, 'Query', 'consent')).toBe('JSON!')
+  })
 })
 
 describe('GraphQL features — unions', () => {
