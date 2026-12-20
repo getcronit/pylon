@@ -106,7 +106,9 @@ export const useSentry = <PluginContext extends Record<string, any> = {}>(
   const skipOperation = pick('skip', () => false)
   const skipError = pick('skipError', defaultSkipError)
 
-  const eventIdKey = options.eventIdKey === null ? null : 'sentryEventId'
+  // Not `pick`: null disables the key, it does not ask for the default.
+  const eventIdKey =
+    options.eventIdKey === undefined ? 'sentryEventId' : options.eventIdKey
 
   function addEventId(err: GraphQLError, eventId: string | null): GraphQLError {
     if (eventIdKey !== null && eventId !== null) {

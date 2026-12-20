@@ -5,7 +5,8 @@
 import {describe, expect, it} from 'vitest'
 import {Pylon} from '@/app'
 import {executeConfig} from '@/app/pylon-handler'
-import {useSentry} from '@/plugins/use-sentry'
+import {useSentry, type SentryPluginOptions} from '@/plugins/use-sentry'
+import {bootGraphql, post} from '../app/_graphql-app'
 
 const dsn = 'http://public@sentry.invalid/1'
 
@@ -68,5 +69,36 @@ describe('sending an event', () => {
 
     expect(pending).toHaveLength(1)
     expect(await pending[0]).toMatchObject({statusCode: 200})
+  })
+})
+
+describe('the id of a resolver error', () => {
+  /** The extensions of the error a failing resolver leaves in the response. */
+  const extensionsWith = async (options: SentryPluginOptions<{}>) => {
+    const app = await bootGraphql(
+      'type Query { user: String }',
+      {
+        Query: {
+          user: (): string => {
+            throw new Error('db down')
+          }
+        }
+      },
+      // Unmasked, so the response shows the extensions of the error.
+      {logger: false, maskedErrors: false, plugins: [useSentry(options)]}
+    )
+    const res = await post(app, '{ user }')
+    const {errors} = (await res.json()) as any
+    return errors[0].extensions
+  }
+
+  it('is carried under `eventIdKey`, or not at all for null', async () => {
+    expect(await extensionsWith({})).toEqual({
+      sentryEventId: expect.any(String)
+    })
+    expect(await extensionsWith({eventIdKey: 'traceId'})).toEqual({
+      traceId: expect.any(String)
+    })
+    expect(await extensionsWith({eventIdKey: null})).toBeUndefined()
   })
 })
