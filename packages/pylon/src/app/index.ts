@@ -1,4 +1,5 @@
 import {Hono, MiddlewareHandler} from 'hono'
+import {getRuntimeKey} from 'hono/adapter'
 import {except} from 'hono/combine'
 import {compress} from 'hono/compress'
 import {HTTPException} from 'hono/http-exception'
@@ -317,7 +318,9 @@ export class Pylon<G extends Resolvers = {}> extends Hono<Env> {
     if (this.basePipelineInstalled) return
     this.basePipelineInstalled = true
 
-    this.use('*', compress())
+    // Not on workerd: it encodes a body itself when the response names a `Content-Encoding`,
+    // so a body that is already compressed would reach the client gzipped twice.
+    if (getRuntimeKey() !== 'workerd') this.use('*', compress())
 
     this.use('*', async (c, next) => {
       return new Promise((resolve, reject) => {
@@ -356,12 +359,16 @@ export class Pylon<G extends Resolvers = {}> extends Hono<Env> {
     )
 
     this.use('*', (c, next) => {
-      const dispatch = (i: number): Promise<void> => {
+      const dispatch = async (i: number): Promise<void> => {
         const middleware = this.pluginsMiddleware[i]
-        if (!middleware) return Promise.resolve(next())
-        return Promise.resolve(
-          middleware(c, () => dispatch(i + 1))
-        ) as Promise<void>
+        if (!middleware) {
+          await next()
+          return
+        }
+        const res = await middleware(c, () => dispatch(i + 1))
+        // A middleware may answer by returning a Response. Set it here, as Hono's own compose
+        // does: the one before may `await next()` and return nothing, which would drop it.
+        if (res && !c.finalized) c.res = res
       }
       return dispatch(0)
     })

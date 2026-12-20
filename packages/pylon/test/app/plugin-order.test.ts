@@ -29,6 +29,12 @@ describe('topoSortPlugins', () => {
     ])
   })
 
+  it('places a plugin AFTER every plugin that carries the name it depends on', () => {
+    const queues = p('queues', ['database'])
+    const sorted = topoSortPlugins([queues, p('database'), p('database')])
+    expect(names(sorted)).toEqual(['database', 'database', 'queues'])
+  })
+
   it('ignores a dependency not present in the list (assumed satisfied elsewhere)', () => {
     const db = p('database', ['identity']) // no identity present
     const x = p('x')

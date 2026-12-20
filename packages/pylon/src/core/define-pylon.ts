@@ -20,7 +20,11 @@ import {asyncContext, Context} from './context'
 import {executionAsyncContext, ExecutionContext} from './resolve-info'
 
 // Global caches for performance
-const uniqueFieldsCache = new WeakMap<GraphQLNamedType, string[]>()
+// By interface or union first: which field sets a type apart depends on the others in it
+const uniqueFieldsCache = new WeakMap<
+  GraphQLNamedType,
+  Map<GraphQLNamedType, string[]>
+>()
 const selectionSetCache = new WeakMap<
   readonly SelectionNode[],
   Map<any, any[]>
@@ -145,8 +149,14 @@ export const getSelectedFields = (
       | GraphQLUnionType
     const possibleTypes = info.schema.getPossibleTypes(abstractType)
 
+    let uniqueFields = uniqueFieldsCache.get(abstractType)
+    if (!uniqueFields) {
+      uniqueFields = new Map()
+      uniqueFieldsCache.set(abstractType, uniqueFields)
+    }
+
     for (const possibleType of possibleTypes) {
-      let uniqueField = uniqueFieldsCache.get(possibleType)?.[0]
+      let uniqueField = uniqueFields.get(possibleType)?.[0]
 
       const typeFieldsMap = possibleType.getFields()
 
@@ -164,10 +174,10 @@ export const getSelectedFields = (
         const foundUniqueField = typeFields.find(f => !otherTypesFields.has(f))
 
         if (foundUniqueField) {
-          uniqueFieldsCache.set(possibleType, [foundUniqueField])
+          uniqueFields.set(possibleType, [foundUniqueField])
           uniqueField = foundUniqueField
         } else {
-          uniqueFieldsCache.set(possibleType, [])
+          uniqueFields.set(possibleType, [])
           uniqueField = undefined
         }
       }
@@ -240,6 +250,17 @@ const wrapResolver = (
       return Promise.all(results)
     }
     return results
+  }
+
+  // 4b. STREAMS: Async iterables (subscription sources, e.g. the
+  // pubSub.subscribe() repeater or an async generator). Pass through
+  // untouched: GraphQL's subscription execution iterates the source and
+  // the per-payload `resolve` step applies the selection set to each
+  // yielded value via default field resolution. Mapping the iterable
+  // through the object branch would flatten it to `{}` and break
+  // object-typed subscription fields.
+  if (typeof (resolver as any)[Symbol.asyncIterator] === 'function') {
+    return resolver
   }
 
   // 5. EXECUTABLES: Functions

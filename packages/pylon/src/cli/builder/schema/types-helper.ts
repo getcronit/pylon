@@ -15,7 +15,8 @@ export const isList = (checker: ts.TypeChecker, type: ts.Type) => {
   const is = !!(
     typeNode &&
     (typeNode.kind === ts.SyntaxKind.ArrayType ||
-      typeNode.kind === ts.SyntaxKind.TupleType)
+      // An aliased or a `readonly` tuple has a type node of another kind
+      checker.isTupleType(type))
   )
 
   if (!is) {
@@ -226,6 +227,15 @@ export const safeTypeName = (name: string) => {
   return safeName
 }
 
+// The async iterables of the standard library, `AsyncGenerator` being what an
+// `async function*` returns. Like `Repeater<T>`, they take the yielded type first.
+const ASYNC_ITERABLES = [
+  'AsyncIterable',
+  'AsyncIterableIterator',
+  'AsyncIteratorObject',
+  'AsyncGenerator'
+]
+
 export const isSubscriptionRepeater = (type: ts.Type) => {
   return !!type
     .getSymbol()
@@ -233,6 +243,10 @@ export const isSubscriptionRepeater = (type: ts.Type) => {
     ?.some(d => {
       const sourceFile = d.getSourceFile().fileName
 
-      return sourceFile.includes('@repeaterjs')
+      return (
+        sourceFile.includes('@repeaterjs') ||
+        (sourceFile.includes('node_modules/typescript/lib') &&
+          ASYNC_ITERABLES.includes(type.getSymbol()!.getName()))
+      )
     })
 }

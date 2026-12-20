@@ -12,8 +12,10 @@ import type {Plugin} from '../core'
  * Pure (no side effects) so it can be unit-tested directly.
  */
 export function topoSortPlugins(plugins: Plugin[]): Plugin[] {
-  const byName = new Map<string, Plugin>()
-  for (const p of plugins) if (p.name) byName.set(p.name, p)
+  // Several plugins may share a name (two instances of one factory), so keep them all.
+  const byName = new Map<string, Plugin[]>()
+  for (const p of plugins)
+    if (p.name) byName.set(p.name, [...(byName.get(p.name) ?? []), p])
 
   const order = new Map<Plugin, number>(plugins.map((p, i) => [p, i]))
   const state = new Map<Plugin, 'visiting' | 'done'>()
@@ -31,8 +33,8 @@ export function topoSortPlugins(plugins: Plugin[]): Plugin[] {
 
     // Visit present dependencies first, in their original order (stability).
     const deps = (p.dependsOn ?? [])
-      .map(n => byName.get(n))
-      .filter((d): d is Plugin => !!d && d !== p)
+      .flatMap(n => byName.get(n) ?? [])
+      .filter(d => d !== p)
       .sort((a, b) => order.get(a)! - order.get(b)!)
     for (const d of deps) visit(d, p.name ? [...stack, p.name] : stack)
 

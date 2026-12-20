@@ -1,3 +1,4 @@
+import {buildSchema, type GraphQLInputObjectType} from 'graphql'
 import {describe, it, expect} from 'vitest'
 import {buildTestSchema} from './test-utils'
 
@@ -106,6 +107,47 @@ describe('Pylon Builder - Inputs and Arguments', () => {
     expect(result).toMatchSnapshot()
   })
 
+  it('should handle unlabeled tuple types', () => {
+    const code = `
+      export const graphql = {
+        Query: {
+          search: (...args: [string, number]) => [],
+          within: (size: [number, number]) => []
+        }
+      }
+    `
+    const result = buildTestSchema(code)
+
+    // Without labels the rest arguments have no names, so they are skipped.
+    expect(result.typeDefs).toContain('search: [JSONObject!]!')
+    expect(result.typeDefs).toContain(
+      'within(size: [Number!]!): [JSONObject!]!'
+    )
+  })
+
+  it('should keep a tuple parameter together as one argument', () => {
+    const code = `
+      export type Point = readonly [lat: number, lng: number]
+
+      export const graphql = {
+        Query: {
+          near: (point: [lat: number, lng: number], radius: number) => [],
+          route: (from: Point, to: Point) => []
+        }
+      }
+    `
+    const result = buildTestSchema(code)
+
+    // The resolver is called with the arguments in order: spread over two of them,
+    // the point would end up in both parameters.
+    expect(result.typeDefs).toContain(
+      'near(point: [Number!]!, radius: Number!): [JSONObject!]!'
+    )
+    expect(result.typeDefs).toContain(
+      'route(from: [Number!]!, to: [Number!]!): [JSONObject!]!'
+    )
+  })
+
   it('should handle optional enums without warning', () => {
     const code = `
       type Role = "ADMIN" | "USER"
@@ -180,5 +222,43 @@ describe('Pylon Builder - Inputs and Arguments', () => {
     expect(new Set(linesTypes).size).toBe(2)
 
     expect(result).toMatchSnapshot()
+  })
+
+  it('describes an input field with its own comment, not with the one of its type', () => {
+    const code = `
+      /** A postal address */
+      interface Address {
+        /** Street and number */
+        street: string
+      }
+      interface CreateUserInput {
+        /** The login name */
+        username: string
+        /** Where the user lives */
+        home: Address
+        work: Address
+      }
+
+      export const graphql = {
+        Mutation: {
+          createUser: (input: CreateUserInput) => ({ ok: true })
+        }
+      }
+    `
+    const schema = buildSchema(buildTestSchema(code).typeDefs)
+    const descriptions = (typeName: string) =>
+      Object.values(
+        (schema.getType(typeName) as GraphQLInputObjectType).getFields()
+      ).map(field => [field.name, field.description])
+
+    expect(descriptions('CreateUserInput')).toEqual([
+      ['username', 'The login name'],
+      ['home', 'Where the user lives'],
+      ['work', undefined]
+    ])
+    expect(descriptions('AddressInput')).toEqual([
+      ['street', 'Street and number']
+    ])
+    expect(schema.getType('AddressInput')?.description).toBe('A postal address')
   })
 })

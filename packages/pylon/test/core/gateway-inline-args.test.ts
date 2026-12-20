@@ -14,9 +14,10 @@ import {InlineArgsTransform} from '@/core/gateway'
 
 const targetSchema = buildSchema(`
   scalar File
-  input SubmitInput { note: String, attachments: [File!] }
+  scalar Date
+  input SubmitInput { note: String, attachments: [File!], due: Date, reminders: [Date!] }
   type Result { ok: Boolean! }
-  type Mutation { submit(input: SubmitInput!): Result! }
+  type Mutation { submit(input: SubmitInput!, at: Date): Result! }
   type Query { _: Boolean }
 `)
 
@@ -45,6 +46,21 @@ describe('InlineArgsTransform', () => {
     const {doc, variables} = run({input: {note: 'hello'}})
 
     expect(doc).toContain('submit(input: {note: "hello"})')
+    expect(variables).toEqual({})
+  })
+
+  it('writes a Date as the ISO-8601 text the Date scalar reads', () => {
+    // Like a file it has no enumerable keys, so written as an input object it
+    // would arrive as `{}` and the remote would refuse the request.
+    const date = new Date('2026-01-02T03:04:05.678Z')
+    const {doc, variables} = run({
+      at: date,
+      input: {due: date, reminders: [date]}
+    })
+
+    expect(doc).toContain('at: "2026-01-02T03:04:05.678Z"')
+    expect(doc).toContain('due: "2026-01-02T03:04:05.678Z"')
+    expect(doc).toContain('reminders: ["2026-01-02T03:04:05.678Z"]')
     expect(variables).toEqual({})
   })
 

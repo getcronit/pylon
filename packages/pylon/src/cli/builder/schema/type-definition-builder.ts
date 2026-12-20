@@ -502,6 +502,18 @@ export class TypeDefinitionBuilder {
 
       const types = (type as ts.UnionType).types
 
+      // Only string literals can be enum values. GraphQL names cannot start with a
+      // digit, and the client would receive the name instead of the value.
+      if (!types.every(t => t.flags & ts.TypeFlags.StringLiteral)) {
+        return {
+          name: types.every(t => t.flags & ts.TypeFlags.NumberLiteral)
+            ? 'Number'
+            : 'JSON',
+          isList: false,
+          isRequired
+        }
+      }
+
       // enumerate all members of the enum
       const members = types.map((t: ts.Type) => {
         if (t.isLiteral()) {

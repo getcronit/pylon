@@ -96,6 +96,35 @@ describe('Pylon Builder - Basic Features', () => {
     expect(resolveType({...complete, __typename: 'User'})).toBe('DoctorProfile')
   })
 
+  it('resolveType falls back to the only member without a field of its own', () => {
+    const code = `
+      type Note = { id: string; body?: string }
+      type Task = { id: string; body?: string; due: string }
+      type Item = Note | Task
+
+      type Car = { id: string; doors?: number }
+      type Bike = { id: string; gears?: number }
+      type Vehicle = Car | Bike
+
+      export const graphql = {
+        Query: {
+          item: (): Item => ({ id: '1' }),
+          vehicle: (): Vehicle => ({ id: '1' })
+        }
+      }
+    `
+    const {resolvers} = buildTestSchema(code)
+    const resolveType = (name: string, node: object) =>
+      new Function('return (' + resolvers[name].__resolveType + ')')()(node)
+
+    // The node carries the fields the query selects, and `due` of a task in any case.
+    expect(resolveType('Item', {id: '1'})).toBe('Note')
+    expect(resolveType('Item', {body: 'Milk'})).toBe('Note')
+    expect(resolveType('Item', {id: '1', due: 'today'})).toBe('Task')
+    // Nothing is left to tell two such members apart.
+    expect(resolveType('Vehicle', {id: '1'})).toBeNull()
+  })
+
   it('should handle async/promises', () => {
     const code = `
       export const graphql = {

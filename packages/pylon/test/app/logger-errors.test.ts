@@ -1,4 +1,5 @@
-import {afterAll, beforeEach, describe, expect, it} from 'vitest'
+import {afterAll, beforeEach, describe, expect, it, vi} from 'vitest'
+import {ForbiddenError} from '@/auth'
 import {Pylon} from '@/core'
 import {
   __setRootLogger,
@@ -6,6 +7,7 @@ import {
   getRootLogger,
   type LogRecord
 } from '@/core/logger'
+import {bootGraphql, post, subscribe} from './_graphql-app'
 
 const original = getRootLogger()
 let captured: LogRecord[] = []
@@ -69,5 +71,101 @@ describe('graphql error logging (useGraphqlErrorLogger)', () => {
     expect((err?.err as {message?: string}).message).toBe('resolver failed')
     expect(dbg?.level).toBe('debug')
     expect(dbg?.message).toBe('bad query')
+  })
+
+  it('logs an expected refusal at debug, with its code', async () => {
+    const {GraphQLError} = await import('graphql')
+    const {useGraphqlErrorLogger} =
+      await import('@/plugins/use-graphql-error-logger')
+
+    // As a resolver throws it: `useIdentity` has not mapped it to a client error yet.
+    const refusal = new GraphQLError('Not permitted.', {
+      originalError: new ForbiddenError(),
+      path: ['secret']
+    })
+    const plugin = useGraphqlErrorLogger() as any
+    plugin.onExecute().onExecuteDone({result: {errors: [refusal]}})
+
+    expect(captured).toHaveLength(1)
+    expect(captured[0]).toMatchObject({
+      level: 'debug',
+      msg: 'graphql client error',
+      message: 'Not permitted.',
+      path: 'secret',
+      code: 'FORBIDDEN'
+    })
+  })
+
+  it('logs the errors of a subscription', async () => {
+    const app = await bootGraphql(
+      `type Query { hello: String }
+       type Subscription { event: Int, stream: Int, resolver: Int }`,
+      {
+        Query: {hello: () => 'world'},
+        Subscription: {
+          event: async function* () {
+            yield 'not a number'
+          },
+          stream: async function* () {
+            yield 1
+            throw new Error('stream failed')
+          },
+          resolver: () => {
+            throw new Error('resolver failed')
+          }
+        }
+      },
+      {logger: {sink: r => captured.push(r)}}
+    )
+
+    await subscribe(app, 'subscription { event }')
+    await subscribe(app, 'subscription { stream }')
+    await subscribe(app, 'subscription { resolver }')
+
+    const logged = captured.filter(r => r.msg === 'graphql error')
+    expect(logged.map(r => [r.level, (r.err as Error).message])).toEqual([
+      ['error', 'Int cannot represent non-integer value: "not a number"'],
+      ['error', 'stream failed'],
+      ['error', 'resolver failed']
+    ])
+  })
+})
+
+describe("Yoga's own log", () => {
+  it('goes through the runtime logger, with one record per error', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockReturnValue()
+    const app = await bootGraphql(
+      'type Query { hello: String, broken: String }',
+      {
+        Query: {
+          hello: () => 'world',
+          broken: () => {
+            throw new Error('resolver failed')
+          }
+        }
+      },
+      {
+        logger: {sink: r => captured.push(r)},
+        plugins: [
+          {
+            onParams({request}) {
+              const fail = request.headers.has('x-fail')
+              if (fail) throw new Error('plugin failed')
+            }
+          }
+        ]
+      }
+    )
+
+    await post(app, '{ broken }') // has a record from `useGraphqlErrorLogger`
+    await post(app, '{ hello }', {headers: {'x-fail': '1'}}) // only Yoga sees it
+
+    const logged = captured.filter(r => r.level === 'error')
+    expect(logged.map(r => [r.msg, (r.err as Error).message])).toEqual([
+      ['graphql error', 'resolver failed'],
+      ['graphql error', 'plugin failed']
+    ])
+    expect(consoleError).not.toHaveBeenCalled()
+    consoleError.mockRestore()
   })
 })

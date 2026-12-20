@@ -5,7 +5,7 @@ import {
   JSONObjectResolver,
   JSONResolver
 } from 'graphql-scalars'
-import {createSchema, createYoga} from 'graphql-yoga'
+import {createGraphQLError, createSchema, createYoga} from 'graphql-yoga'
 
 import {useDisableIntrospection} from '@graphql-yoga/plugin-disable-introspection'
 import {readFileSync} from 'fs'
@@ -19,8 +19,12 @@ import {topoSortPlugins} from './plugin-order'
 import {resolversToGraphQLResolvers} from '../core/define-pylon'
 import {useUnhandledRoute} from '../plugins/use-unhandled-route'
 import {useViewer} from '../plugins/use-viewer'
-import {useGraphqlErrorLogger} from '../plugins/use-graphql-error-logger'
+import {
+  useGraphqlErrorLogger,
+  yogaLogging
+} from '../plugins/use-graphql-error-logger'
 import {useInContext} from '../plugins/use-in-context'
+import {useStreamContext} from '../plugins/use-stream-context'
 
 interface PylonHandlerOptions {
   graphql: {
@@ -151,7 +155,9 @@ export const executeConfig = async (
     useGraphqlErrorLogger(),
     // Always on: `@inContext` is part of the schema, so the directive must always be read.
     useInContext(),
-    ...(config?.plugins || [])
+    ...(config?.plugins || []),
+    // Always on, and after the app's plugins so that it covers what they do with a stream.
+    useStreamContext()
   ]
 
   if (config?.landingPage ?? true) {
@@ -172,19 +178,16 @@ export const executeConfig = async (
 
   await loadPluginsMiddleware(
     plugins.filter(p => {
-      if (!p.strategy) {
-        p.strategy = 'first'
-      }
       if (!roleAllows(role, p)) return false
 
-      return p.strategy === pluginsStrategy
+      return (p.strategy ?? 'first') === pluginsStrategy
     }),
     target
   )
 
-  config.plugins = plugins
-
-  target.config = config
+  // The app's own `config` stays untouched: boot passes the same object in twice, so built-ins
+  // written back to it would be added a second time by the 'last' pass.
+  target.config = {...config, plugins}
 }
 
 export const handler = (options: PylonHandlerOptions, target: Pylon<any> = app) => {
@@ -290,10 +293,11 @@ export const handler = (options: PylonHandlerOptions, target: Pylon<any> = app) 
         name: 'Number',
         description: 'Custom scalar that handles both integers and floats',
 
-        // Parsing input from query variables
+        // Parsing input from query variables. Anything but a GraphQLError is masked
+        // as a fault of the server, and a bad variable is one of the client.
         parseValue(value) {
           if (typeof value !== 'number') {
-            throw new TypeError(`Value is not a number: ${value}`)
+            throw createGraphQLError(`Value is not a number: ${value}`)
           }
           return value // Valid number
         },
@@ -325,6 +329,7 @@ export const handler = (options: PylonHandlerOptions, target: Pylon<any> = app) 
   const buildYoga = (schema: ReturnType<typeof buildSchema>) =>
     createYoga({
     graphqlEndpoint: '/graphql',
+    logging: yogaLogging,
     // Dev: surface the REAL error (message + stack) on the GraphQL response and the
     // server log instead of Yoga's default "Unexpected error." masking — so a failing
     // resolver is debuggable in the browser and the terminal. Prod keeps the default

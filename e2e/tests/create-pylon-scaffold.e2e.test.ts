@@ -259,6 +259,17 @@ describe.each(CASES)('create-pylon scaffold: $name', c => {
   })
 })
 
+describe('in scripts', () => {
+  const create = (...args: string[]) =>
+    run('node', [createBin, ...args], workDir)
+
+  it('exits with 1 when it could not scaffold', async () => {
+    const r = await create('bad', '-r', 'deno', '--features', 'pages', '--yes')
+    expect(r.stderr).toContain('Invalid feature selected: pages')
+    expect(r.status).toBe(1)
+  })
+})
+
 describe('serving', () => {
   it('declares useNodeServer() last on Node, and not at all elsewhere', () => {
     // A 'last'-strategy plugin: ordered after usePages so the port binds only once the

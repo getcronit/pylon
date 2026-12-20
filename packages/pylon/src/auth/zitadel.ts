@@ -101,6 +101,8 @@ function bootstrap(issuer: string, keyPath: string): Promise<openid.Configuratio
     )
   })()
   configCache.set(issuer, built)
+  // Don't keep a failed start: the next request tries again.
+  built.catch(() => configCache.delete(issuer))
   return built
 }
 
@@ -143,7 +145,8 @@ export function zitadelAuth(options: ZitadelAuthOptions): IdentityProvider<Conte
     })
     if (!introspection.active || !introspection.sub) return undefined
     const user = (await openid.fetchUserInfo(config, token, introspection.sub)) as OidcUser
-    const roles = Object.keys(introspection['urn:zitadel:iam:org:projects:roles']?.valueOf() || {})
+    // The claim is `project:roles`. The scope that asks for it is `projects:roles`.
+    const roles = Object.keys(introspection['urn:zitadel:iam:org:project:roles']?.valueOf() || {})
     return zitadelPrincipal(introspection.sub, roles, user, options)
   }
 }

@@ -1,3 +1,4 @@
+import {buildSchema, type GraphQLObjectType} from 'graphql'
 import {describe, expect, it} from 'vitest'
 import {emptyIR, mergeIR, toSDL, toDDL, tableSpecOf, type PylonIR} from '@/ir/index'
 
@@ -126,5 +127,43 @@ describe('toSDL drops empty interfaces (invalid GraphQL otherwise)', () => {
   it('strips the dropped interface from implements', () => {
     expect(sdl).toMatch(/type User \{/)
     expect(sdl).not.toMatch(/implements/)
+  })
+})
+
+describe('toSDL descriptions parse back to the text they were written from', () => {
+  /** The parsed description of a type, a field and an operation. */
+  const roundTrip = (description: string) => {
+    const string = {kind: 'scalar', name: 'String', nullable: false} as const
+    const schema = buildSchema(
+      toSDL({
+        ...emptyIR(),
+        objects: {
+          Quote: {
+            name: 'Quote',
+            description,
+            fields: [{name: 'text', type: string, exposed: true, description}]
+          }
+        },
+        operations: [
+          {root: 'Query', name: 'cite', args: [], returns: string, description}
+        ]
+      })
+    )
+    const quote = schema.getType('Quote') as GraphQLObjectType
+    return [
+      quote.description,
+      quote.getFields().text.description,
+      schema.getQueryType()!.getFields().cite.description
+    ]
+  }
+
+  it('several lines, as any doc comment with a tag has', () => {
+    const text = 'Quotes a text.\n\n  cite(text: "a")\n@deprecated use quote'
+    expect(roundTrip(text)).toEqual([text, text, text])
+  })
+
+  it('a triple quote', () => {
+    const text = 'Wraps the text in """ quotes.'
+    expect(roundTrip(text)).toEqual([text, text, text])
   })
 })

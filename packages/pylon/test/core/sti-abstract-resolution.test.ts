@@ -8,7 +8,12 @@
  * `resolveType` with no discriminant and GraphQL throws "must resolve to an Object type".
  */
 import {describe, expect, it} from 'vitest'
-import {buildSchema, graphql, type GraphQLInterfaceType} from 'graphql'
+import {
+  buildSchema,
+  graphql,
+  type GraphQLInterfaceType,
+  type GraphQLUnionType
+} from 'graphql'
 import {resolversToGraphQLResolvers} from '@/core/define-pylon'
 
 /** Stamp `__typename` the way the ORM's `hydrate`/`create` do — readonly + NON-enumerable. */
@@ -238,6 +243,57 @@ describe('STI abstract resolution', () => {
         {__typename: 'Person', rcType: 'Person', id: '1', firstName: 'Ann'},
         {__typename: 'Org', rcType: 'Org', id: '2', legalName: 'ACME'}
       ]
+    })
+  })
+
+  /**
+   * Without a `__typename` a member is known by the first non-null field no other
+   * member has. Which one that is depends on the union: `Book` is told from an
+   * `Author` by its `title`, from a `Movie` by its `isbn`.
+   */
+  it('resolves a type that two unions know by different fields', async () => {
+    const schema = buildSchema(/* GraphQL */ `
+      type Query {
+        favourite: Favourite
+        found: Found
+      }
+      type Book {
+        title: String!
+        isbn: String!
+      }
+      type Author {
+        name: String!
+      }
+      type Movie {
+        title: String!
+        runtime: Int!
+      }
+      union Favourite = Book | Author
+      union Found = Book | Movie
+    `)
+
+    const book = {title: 'Dune', isbn: '978-0441013593'}
+    const gql = resolversToGraphQLResolvers({
+      Query: {favourite: () => book, found: () => book}
+    })
+    const fields = schema.getQueryType()!.getFields()
+    fields.favourite.resolve = gql.Query.favourite
+    fields.found.resolve = gql.Query.found
+    // The shape of the generated resolvers.
+    ;(schema.getType('Favourite') as GraphQLUnionType).resolveType = n =>
+      'title' in n ? 'Book' : 'name' in n ? 'Author' : undefined
+    ;(schema.getType('Found') as GraphQLUnionType).resolveType = n =>
+      'isbn' in n ? 'Book' : 'runtime' in n ? 'Movie' : undefined
+
+    const res = await graphql({
+      schema,
+      source: '{ favourite { __typename } found { __typename } }'
+    })
+
+    expect(res.errors).toBeUndefined()
+    expect(res.data).toEqual({
+      favourite: {__typename: 'Book'},
+      found: {__typename: 'Book'}
     })
   })
 })

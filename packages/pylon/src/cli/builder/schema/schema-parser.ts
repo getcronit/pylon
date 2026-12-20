@@ -574,6 +574,8 @@ export class SchemaParser {
       }
     })
 
+    const withoutDiscriminant: string[] = []
+
     const checks = entityTypes
       .map(type => {
         const otherTypes = entityTypes.filter(t => t.name !== type.name)
@@ -600,6 +602,8 @@ export class SchemaParser {
           const cond = uniqueFields.map(f => `"${f.name}" in node`).join(' || ')
           return `if (${cond}) { return '${type.name}'; }`
         } else {
+          withoutDiscriminant.push(type.name)
+
           // Fallback to checking all fields if a discriminant isn't possible
           const fieldChecks = type.fields
             .map(
@@ -622,7 +626,14 @@ export class SchemaParser {
     // present). Guarded to a valid member name so an unrelated `__typename` (e.g.
     // the remote's own type name) falls through to the structural checks below.
     const validNames = entityTypes.map(t => `'${t.name}'`).join(', ')
-    const str = `function resolveType(node) { if (!node || typeof node !== 'object') return null; if (node.__typename && [${validNames}].indexOf(node.__typename) !== -1) return node.__typename; ${checks.join(' ')} return null; }`
+
+    // The node carries the SELECTED fields and the discriminants of the members that
+    // have one, so the fallback above misses most nodes. When only one member has no
+    // discriminant, it is what is left once no check matched.
+    const remaining =
+      withoutDiscriminant.length === 1 ? `'${withoutDiscriminant[0]}'` : 'null'
+
+    const str = `function resolveType(node) { if (!node || typeof node !== 'object') return null; if (node.__typename && [${validNames}].indexOf(node.__typename) !== -1) return node.__typename; ${checks.join(' ')} return ${remaining}; }`
 
     return new Function('return ' + str)()
   }
@@ -895,7 +906,7 @@ export class SchemaParser {
           name: propertyName,
           type: {
             ...fieldDef,
-            description: this.getTypeDocumentation(fieldType)
+            description: this.getSymbolDocumentation(property.symbol)
           }
         }
 
@@ -1129,13 +1140,21 @@ export class SchemaParser {
             this.sfiFile
           )
 
-          if (this.checker.isTupleType(argType)) {
+          const isRest =
+            arg.valueDeclaration &&
+            ts.isParameter(arg.valueDeclaration) &&
+            arg.valueDeclaration.dotDotDotToken
+
+          // Only a rest parameter stands for several arguments, and only the labels
+          // name them. Any other tuple is the value of a single argument.
+          const elements =
+            isRest && this.checker.isTupleType(argType)
+              ? ((argType as ts.TupleType).target as any)
+                  .labeledElementDeclarations
+              : undefined
+
+          if (elements?.every(Boolean)) {
             // Iterate over the rest of the arguments
-            const tupleType = argType as ts.TupleType
-
-            const elements = (tupleType.target as any)
-              .labeledElementDeclarations
-
             elements.forEach((element, idx: number) => {
               const elementType = this.checker.getTypeAtLocation(element)
 
@@ -1162,11 +1181,7 @@ export class SchemaParser {
                 [...path, elementName]
               )
             })
-          } else if (
-            arg.valueDeclaration &&
-            ts.isParameter(arg.valueDeclaration) &&
-            arg.valueDeclaration.dotDotDotToken
-          ) {
+          } else if (isRest) {
             consola.warn(
               `Warning: Rest parameters without explicit names are not supported. ` +
                 `Skipping rest parameter at path: ${path.join(' > ')}.\n\n` +
@@ -1240,6 +1255,20 @@ export class SchemaParser {
           // defined (the "Unknown type: XInput_N" dangling reference that crashes schema build).
           // Drop it here so both sides agree a Promise is not an input.
           if (processing === 'inputs' && isPromise(propertyType)) {
+            return
+          }
+
+          // The same goes for a function (a method, a callback) the app declares: the
+          // discovery skips it and the namer references the input type of what it returns.
+          // The methods of a library type (`Set`, `Uint8Array`) stay. Without them it would
+          // pass as an input of its remaining fields instead of failing the build.
+          if (
+            processing === 'inputs' &&
+            isFunction(propertyType.getNonNullableType()) &&
+            !property.valueDeclaration
+              ?.getSourceFile()
+              .fileName.includes('/node_modules/')
+          ) {
             return
           }
 

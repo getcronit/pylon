@@ -75,7 +75,12 @@ function toUserErrors(err: unknown): UserError[] | null {
 export function mutation<A extends any[], R>(
   fn: (...args: A) => R | Promise<R>
 ): (...args: A) => Promise<
-  {[K in keyof Awaited<R>]: Awaited<R>[K] | null} & {userErrors: UserError[]}
+  {
+    // A `userErrors` of the result is replaced below, so its type must not count either
+    [K in keyof Awaited<R>]: K extends 'userErrors'
+      ? unknown
+      : Awaited<R>[K] | null
+  } & {userErrors: UserError[]}
 > {
   return async (...args: A) => {
     try {

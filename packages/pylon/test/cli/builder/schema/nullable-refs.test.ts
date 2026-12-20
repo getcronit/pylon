@@ -114,7 +114,7 @@ describe('nullable object/entity references (parser/IR/merge pipeline)', () => {
       type UserError = { field: string[]; message: string; code: string }
       function mutation<A extends any[], R>(
         fn: (...a: A) => R | Promise<R>
-      ): (...a: A) => Promise<{[K in keyof Awaited<R>]: Awaited<R>[K] | null} & {userErrors: UserError[]}> {
+      ): (...a: A) => Promise<{[K in keyof Awaited<R>]: K extends 'userErrors' ? unknown : Awaited<R>[K] | null} & {userErrors: UserError[]}> {
         return null as any
       }
       class Author { id: number = 1; name: string = '' }

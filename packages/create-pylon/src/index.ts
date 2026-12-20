@@ -227,6 +227,9 @@ async function main(
     consola.box(message)
   } catch (e) {
     consola.error(e)
+
+    // `exitCode` (not `exit()`) lets the `finally` flush analytics first.
+    process.exitCode = 1
   } finally {
     await analytics.shutdown()
   }

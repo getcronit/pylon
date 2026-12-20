@@ -63,4 +63,40 @@ describe('Pylon Builder - dangling input references', () => {
     // dangling reference — so it is the end-to-end guard that the schema is constructible.
     expect(() => buildTestSchema(code)).not.toThrow()
   })
+
+  it('leaves functions out of input types', () => {
+    // A class used as an input brings its methods along. No client can send a function.
+    const code = `
+      interface Currency { code: string }
+
+      class Money {
+        amount!: number
+        currency(): Currency { return { code: 'EUR' } }
+        format(): string { return '' }
+        round?(): number
+      }
+
+      export const graphql = {
+        Mutation: {
+          pay: (price: Money) => ({ ok: true }),
+        },
+      }
+    `
+    const sdl = buildParser(code).toString()
+
+    expect(danglingInputRefs(sdl)).toEqual([])
+    expect(sdl).toContain('input MoneyInput {\n  amount: Number!\n}')
+  })
+
+  it('does not pass a library type off as an input by leaving out its methods', () => {
+    const code = `
+      export const graphql = {
+        Mutation: {
+          tag: (names: Set<string>) => ({ ok: true }),
+        },
+      }
+    `
+
+    expect(danglingInputRefs(buildParser(code).toString())).not.toEqual([])
+  })
 })
