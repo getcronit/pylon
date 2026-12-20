@@ -359,12 +359,16 @@ export class Pylon<G extends Resolvers = {}> extends Hono<Env> {
     )
 
     this.use('*', (c, next) => {
-      const dispatch = (i: number): Promise<void> => {
+      const dispatch = async (i: number): Promise<void> => {
         const middleware = this.pluginsMiddleware[i]
-        if (!middleware) return Promise.resolve(next())
-        return Promise.resolve(
-          middleware(c, () => dispatch(i + 1))
-        ) as Promise<void>
+        if (!middleware) {
+          await next()
+          return
+        }
+        const res = await middleware(c, () => dispatch(i + 1))
+        // A middleware may answer by returning a Response. Set it here, as Hono's own compose
+        // does: the one before may `await next()` and return nothing, which would drop it.
+        if (res && !c.finalized) c.res = res
       }
       return dispatch(0)
     })
