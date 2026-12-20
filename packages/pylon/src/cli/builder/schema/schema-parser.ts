@@ -895,7 +895,7 @@ export class SchemaParser {
           name: propertyName,
           type: {
             ...fieldDef,
-            description: this.getTypeDocumentation(fieldType)
+            description: this.getSymbolDocumentation(property.symbol)
           }
         }
 

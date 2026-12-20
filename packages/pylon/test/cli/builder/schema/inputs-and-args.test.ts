@@ -1,3 +1,4 @@
+import {buildSchema, type GraphQLInputObjectType} from 'graphql'
 import {describe, it, expect} from 'vitest'
 import {buildTestSchema} from './test-utils'
 
@@ -180,5 +181,43 @@ describe('Pylon Builder - Inputs and Arguments', () => {
     expect(new Set(linesTypes).size).toBe(2)
 
     expect(result).toMatchSnapshot()
+  })
+
+  it('describes an input field with its own comment, not with the one of its type', () => {
+    const code = `
+      /** A postal address */
+      interface Address {
+        /** Street and number */
+        street: string
+      }
+      interface CreateUserInput {
+        /** The login name */
+        username: string
+        /** Where the user lives */
+        home: Address
+        work: Address
+      }
+
+      export const graphql = {
+        Mutation: {
+          createUser: (input: CreateUserInput) => ({ ok: true })
+        }
+      }
+    `
+    const schema = buildSchema(buildTestSchema(code).typeDefs)
+    const descriptions = (typeName: string) =>
+      Object.values(
+        (schema.getType(typeName) as GraphQLInputObjectType).getFields()
+      ).map(field => [field.name, field.description])
+
+    expect(descriptions('CreateUserInput')).toEqual([
+      ['username', 'The login name'],
+      ['home', 'Where the user lives'],
+      ['work', undefined]
+    ])
+    expect(descriptions('AddressInput')).toEqual([
+      ['street', 'Street and number']
+    ])
+    expect(schema.getType('AddressInput')?.description).toBe('A postal address')
   })
 })
