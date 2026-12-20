@@ -241,6 +241,11 @@ function astFromJSValue(value: any, uploads?: UploadCollector): ValueNode {
       values: value.map(v => astFromJSValue(v, uploads))
     }
   }
+  // A Date has no enumerable keys either, so the object branch would write `{}`.
+  // The `Date` scalar is ISO-8601 text on the wire.
+  if (value instanceof Date) {
+    return {kind: Kind.STRING, value: value.toISOString()}
+  }
   if (typeof value === 'object') {
     return {
       kind: Kind.OBJECT,
