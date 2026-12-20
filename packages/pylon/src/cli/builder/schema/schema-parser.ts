@@ -574,6 +574,8 @@ export class SchemaParser {
       }
     })
 
+    const withoutDiscriminant: string[] = []
+
     const checks = entityTypes
       .map(type => {
         const otherTypes = entityTypes.filter(t => t.name !== type.name)
@@ -600,6 +602,8 @@ export class SchemaParser {
           const cond = uniqueFields.map(f => `"${f.name}" in node`).join(' || ')
           return `if (${cond}) { return '${type.name}'; }`
         } else {
+          withoutDiscriminant.push(type.name)
+
           // Fallback to checking all fields if a discriminant isn't possible
           const fieldChecks = type.fields
             .map(
@@ -622,7 +626,14 @@ export class SchemaParser {
     // present). Guarded to a valid member name so an unrelated `__typename` (e.g.
     // the remote's own type name) falls through to the structural checks below.
     const validNames = entityTypes.map(t => `'${t.name}'`).join(', ')
-    const str = `function resolveType(node) { if (!node || typeof node !== 'object') return null; if (node.__typename && [${validNames}].indexOf(node.__typename) !== -1) return node.__typename; ${checks.join(' ')} return null; }`
+
+    // The node carries the SELECTED fields and the discriminants of the members that
+    // have one, so the fallback above misses most nodes. When only one member has no
+    // discriminant, it is what is left once no check matched.
+    const remaining =
+      withoutDiscriminant.length === 1 ? `'${withoutDiscriminant[0]}'` : 'null'
+
+    const str = `function resolveType(node) { if (!node || typeof node !== 'object') return null; if (node.__typename && [${validNames}].indexOf(node.__typename) !== -1) return node.__typename; ${checks.join(' ')} return ${remaining}; }`
 
     return new Function('return ' + str)()
   }
