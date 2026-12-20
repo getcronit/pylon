@@ -172,19 +172,16 @@ export const executeConfig = async (
 
   await loadPluginsMiddleware(
     plugins.filter(p => {
-      if (!p.strategy) {
-        p.strategy = 'first'
-      }
       if (!roleAllows(role, p)) return false
 
-      return p.strategy === pluginsStrategy
+      return (p.strategy ?? 'first') === pluginsStrategy
     }),
     target
   )
 
-  config.plugins = plugins
-
-  target.config = config
+  // The app's own `config` stays untouched: boot passes the same object in twice, so built-ins
+  // written back to it would be added a second time by the 'last' pass.
+  target.config = {...config, plugins}
 }
 
 export const handler = (options: PylonHandlerOptions, target: Pylon<any> = app) => {
