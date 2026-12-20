@@ -1243,6 +1243,20 @@ export class SchemaParser {
             return
           }
 
+          // The same goes for a function (a method, a callback) the app declares: the
+          // discovery skips it and the namer references the input type of what it returns.
+          // The methods of a library type (`Set`, `Uint8Array`) stay. Without them it would
+          // pass as an input of its remaining fields instead of failing the build.
+          if (
+            processing === 'inputs' &&
+            isFunction(propertyType.getNonNullableType()) &&
+            !property.valueDeclaration
+              ?.getSourceFile()
+              .fileName.includes('/node_modules/')
+          ) {
+            return
+          }
+
           if (
             !referenceSchema[processing].get(type)![
               property.escapedName as string
