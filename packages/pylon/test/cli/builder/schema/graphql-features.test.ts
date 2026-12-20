@@ -257,3 +257,35 @@ describe('GraphQL features — roots & promises', () => {
     expect(ft(schema, 'Query', 'many')).toBe('[User!]!')
   })
 })
+
+describe('GraphQL features — subscriptions', () => {
+  it('an async generator is a field of the type it yields', () => {
+    const schema = schemaFor(`
+      export const graphql = {
+        Query: { ok: (): boolean => true },
+        Subscription: {
+          countdown: async function* (from: number): AsyncGenerator<number> {
+            for (let i = from; i >= 0; i--) yield i
+          },
+          inferred: async function* () { yield "a" }
+        }
+      }
+    `)
+    expect(ft(schema, 'Subscription', 'countdown')).toBe('Number!')
+    expect(ft(schema, 'Subscription', 'inferred')).toBe('String!')
+  })
+
+  it('an async iterable of objects is a field of the object type', () => {
+    const schema = schemaFor(`
+      class Message { id!: string; text!: string }
+      export const graphql = {
+        Query: { ok: (): boolean => true },
+        Subscription: {
+          messageAdded: (channel: string): AsyncIterable<Message> => ({} as any)
+        }
+      }
+    `)
+    expect(ft(schema, 'Subscription', 'messageAdded')).toBe('Message!')
+    expect(ft(schema, 'Message', 'text')).toBe('String!')
+  })
+})
