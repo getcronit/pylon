@@ -101,6 +101,8 @@ function bootstrap(issuer: string, keyPath: string): Promise<openid.Configuratio
     )
   })()
   configCache.set(issuer, built)
+  // Don't keep a failed start: the next request tries again.
+  built.catch(() => configCache.delete(issuer))
   return built
 }
 
