@@ -15,7 +15,8 @@ export const isList = (checker: ts.TypeChecker, type: ts.Type) => {
   const is = !!(
     typeNode &&
     (typeNode.kind === ts.SyntaxKind.ArrayType ||
-      typeNode.kind === ts.SyntaxKind.TupleType)
+      // An aliased or a `readonly` tuple has a type node of another kind
+      checker.isTupleType(type))
   )
 
   if (!is) {

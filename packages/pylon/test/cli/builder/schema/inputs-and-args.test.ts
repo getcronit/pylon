@@ -107,6 +107,47 @@ describe('Pylon Builder - Inputs and Arguments', () => {
     expect(result).toMatchSnapshot()
   })
 
+  it('should handle unlabeled tuple types', () => {
+    const code = `
+      export const graphql = {
+        Query: {
+          search: (...args: [string, number]) => [],
+          within: (size: [number, number]) => []
+        }
+      }
+    `
+    const result = buildTestSchema(code)
+
+    // Without labels the rest arguments have no names, so they are skipped.
+    expect(result.typeDefs).toContain('search: [JSONObject!]!')
+    expect(result.typeDefs).toContain(
+      'within(size: [Number!]!): [JSONObject!]!'
+    )
+  })
+
+  it('should keep a tuple parameter together as one argument', () => {
+    const code = `
+      export type Point = readonly [lat: number, lng: number]
+
+      export const graphql = {
+        Query: {
+          near: (point: [lat: number, lng: number], radius: number) => [],
+          route: (from: Point, to: Point) => []
+        }
+      }
+    `
+    const result = buildTestSchema(code)
+
+    // The resolver is called with the arguments in order: spread over two of them,
+    // the point would end up in both parameters.
+    expect(result.typeDefs).toContain(
+      'near(point: [Number!]!, radius: Number!): [JSONObject!]!'
+    )
+    expect(result.typeDefs).toContain(
+      'route(from: [Number!]!, to: [Number!]!): [JSONObject!]!'
+    )
+  })
+
   it('should handle optional enums without warning', () => {
     const code = `
       type Role = "ADMIN" | "USER"

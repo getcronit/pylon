@@ -1129,13 +1129,21 @@ export class SchemaParser {
             this.sfiFile
           )
 
-          if (this.checker.isTupleType(argType)) {
+          const isRest =
+            arg.valueDeclaration &&
+            ts.isParameter(arg.valueDeclaration) &&
+            arg.valueDeclaration.dotDotDotToken
+
+          // Only a rest parameter stands for several arguments, and only the labels
+          // name them. Any other tuple is the value of a single argument.
+          const elements =
+            isRest && this.checker.isTupleType(argType)
+              ? ((argType as ts.TupleType).target as any)
+                  .labeledElementDeclarations
+              : undefined
+
+          if (elements?.every(Boolean)) {
             // Iterate over the rest of the arguments
-            const tupleType = argType as ts.TupleType
-
-            const elements = (tupleType.target as any)
-              .labeledElementDeclarations
-
             elements.forEach((element, idx: number) => {
               const elementType = this.checker.getTypeAtLocation(element)
 
@@ -1162,11 +1170,7 @@ export class SchemaParser {
                 [...path, elementName]
               )
             })
-          } else if (
-            arg.valueDeclaration &&
-            ts.isParameter(arg.valueDeclaration) &&
-            arg.valueDeclaration.dotDotDotToken
-          ) {
+          } else if (isRest) {
             consola.warn(
               `Warning: Rest parameters without explicit names are not supported. ` +
                 `Skipping rest parameter at path: ${path.join(' > ')}.\n\n` +
