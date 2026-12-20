@@ -1,4 +1,5 @@
 import {afterAll, beforeEach, describe, expect, it} from 'vitest'
+import {ForbiddenError} from '@/auth'
 import {Pylon} from '@/core'
 import {
   __setRootLogger,
@@ -70,6 +71,29 @@ describe('graphql error logging (useGraphqlErrorLogger)', () => {
     expect((err?.err as {message?: string}).message).toBe('resolver failed')
     expect(dbg?.level).toBe('debug')
     expect(dbg?.message).toBe('bad query')
+  })
+
+  it('logs an expected refusal at debug, with its code', async () => {
+    const {GraphQLError} = await import('graphql')
+    const {useGraphqlErrorLogger} =
+      await import('@/plugins/use-graphql-error-logger')
+
+    // As a resolver throws it: `useIdentity` has not mapped it to a client error yet.
+    const refusal = new GraphQLError('Not permitted.', {
+      originalError: new ForbiddenError(),
+      path: ['secret']
+    })
+    const plugin = useGraphqlErrorLogger() as any
+    plugin.onExecute().onExecuteDone({result: {errors: [refusal]}})
+
+    expect(captured).toHaveLength(1)
+    expect(captured[0]).toMatchObject({
+      level: 'debug',
+      msg: 'graphql client error',
+      message: 'Not permitted.',
+      path: 'secret',
+      code: 'FORBIDDEN'
+    })
   })
 
   it('logs the errors of a subscription', async () => {

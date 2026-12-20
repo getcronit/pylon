@@ -7,11 +7,16 @@ const logErrors = ({result}: {result: {errors?: readonly any[]}}) => {
   if (!errors?.length) return
   const log = getLogger().withTag('graphql')
   for (const err of errors) {
+    // An expected refusal (ForbiddenError, NotFoundError, …) carries a 4xx `statusCode`, which
+    // keeps it out of the error log on plain routes too. `useIdentity` and `useDatabase` turn it
+    // into a client `GraphQLError`, but only after this plugin has run.
+    const {statusCode, code} = err.originalError ?? {}
+    const refused = statusCode >= 400 && statusCode < 500
     const fields = {
       path: err.path?.join('.'),
-      code: (err.extensions as {code?: unknown} | undefined)?.code
+      code: err.extensions?.code ?? (refused ? code : undefined)
     }
-    if (isOriginalGraphQLError(err)) {
+    if (refused || isOriginalGraphQLError(err)) {
       log.debug('graphql client error', {message: err.message, ...fields})
     } else {
       log.error('graphql error', {err: err.originalError ?? err, ...fields})
@@ -25,8 +30,9 @@ const logErrors = ({result}: {result: {errors?: readonly any[]}}) => {
  * Runs inside the request pipeline, so `getLogger()` is request-correlated. It is INDEPENDENT of
  * `useSentry` — that plugin captures to Sentry (@sentry/node) separately; this one only produces
  * structured log records. UNEXPECTED errors (a resolver threw a non-`GraphQLError`) are logged at
- * `error`; pure client `GraphQLError`s (validation / user error, visible in the response) are
- * `debug` so they don't flood a production log but are one `--verbose`/`LOG_LEVEL` away.
+ * `error`; pure client `GraphQLError`s (validation / user error, visible in the response) and
+ * expected refusals are `debug` so they don't flood a production log but are one
+ * `--verbose`/`LOG_LEVEL` away.
  */
 export const useGraphqlErrorLogger = (): Plugin => ({
   onExecute: () => ({
