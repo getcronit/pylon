@@ -143,29 +143,35 @@ max-width: 300px;
 <section class="not-what-your-looking-for">
 <h2>Not the page you are looking for? 👀</h2>
 <p>
-  This page is shown be default whenever a 404 is hit.<br />You can disable this by behavior
-  via the <code>landingPage</code> option in the Pylon config. Edit the <code>src/index.ts</code> file
+  This page is shown by default whenever a 404 is hit.<br />You can disable this behavior
+  via the <code>landingPage</code> option in the Pylon config. Edit the <code>pylon.config.ts</code> file
   and add the following code:
 </p>
 <pre>
   <code>
-export const config: PylonConfig = {
+export default {
   landingPage: false
-}
+} satisfies PylonConfig
   </code>
 </pre>
 
 <p>
   When you define a route, this page will no longer be shown. For example, the following code
-will show a "Hello, world!" message at the root of your app:
+in <code>src/index.ts</code> will show a "Hello, world!" message at the root of your app:
 </p>
 <pre>
   <code>
-import {app} from '@getcronit/pylon'
+import {Pylon} from '@getcronit/pylon'
+
+const app = new Pylon({
+  graphql: {/* ... */}
+})
 
 app.get("/", c => {
   return c.text("Hello, world!")
 })
+
+export default app
   </code>
 </pre>
 </section>
