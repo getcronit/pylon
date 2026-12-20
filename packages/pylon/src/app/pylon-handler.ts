@@ -5,7 +5,7 @@ import {
   JSONObjectResolver,
   JSONResolver
 } from 'graphql-scalars'
-import {createSchema, createYoga} from 'graphql-yoga'
+import {createGraphQLError, createSchema, createYoga} from 'graphql-yoga'
 
 import {useDisableIntrospection} from '@graphql-yoga/plugin-disable-introspection'
 import {readFileSync} from 'fs'
@@ -293,10 +293,11 @@ export const handler = (options: PylonHandlerOptions, target: Pylon<any> = app) 
         name: 'Number',
         description: 'Custom scalar that handles both integers and floats',
 
-        // Parsing input from query variables
+        // Parsing input from query variables. Anything but a GraphQLError is masked
+        // as a fault of the server, and a bad variable is one of the client.
         parseValue(value) {
           if (typeof value !== 'number') {
-            throw new TypeError(`Value is not a number: ${value}`)
+            throw createGraphQLError(`Value is not a number: ${value}`)
           }
           return value // Valid number
         },
