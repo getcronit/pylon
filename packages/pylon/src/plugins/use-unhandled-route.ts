@@ -134,7 +134,7 @@ max-width: 300px;
 <h2>Enables TypeScript developers to easily build GraphQL APIs</h2>
 <div class="buttons">
   <a href="https://pylon.cronit.io/docs" class="docs"
-    >Read the Docs</add
+    >Read the Docs</a
   >
   <a href="/graphql" class="graphiql">Visit GraphiQL</a>
   <a href="/viewer" class="graphiql">Visit Viewer</a>
