@@ -21,6 +21,7 @@ import {useUnhandledRoute} from '../plugins/use-unhandled-route'
 import {useViewer} from '../plugins/use-viewer'
 import {useGraphqlErrorLogger} from '../plugins/use-graphql-error-logger'
 import {useInContext} from '../plugins/use-in-context'
+import {useStreamContext} from '../plugins/use-stream-context'
 
 interface PylonHandlerOptions {
   graphql: {
@@ -151,7 +152,9 @@ export const executeConfig = async (
     useGraphqlErrorLogger(),
     // Always on: `@inContext` is part of the schema, so the directive must always be read.
     useInContext(),
-    ...(config?.plugins || [])
+    ...(config?.plugins || []),
+    // Always on, and after the app's plugins so that it covers what they do with a stream.
+    useStreamContext()
   ]
 
   if (config?.landingPage ?? true) {
