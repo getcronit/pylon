@@ -20,8 +20,8 @@ import {
 } from '@modelcontextprotocol/sdk/types.js'
 import {version} from '../../package.json'
 
-/** Post-bundle this file IS dist/index.js — so it's also the CLI we re-invoke. */
-const CLI = fileURLToPath(import.meta.url)
+/** The CLI we re-invoke: this module ships unbundled, next to the CLI entry. */
+const CLI = fileURLToPath(new URL('./index.js', import.meta.url))
 
 function runCli(cwd: string, args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
