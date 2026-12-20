@@ -24,7 +24,9 @@ const resolveType = (
   }
   if (isListType(type)) {
     const inner = resolveType(type.ofType)
-    return {tsType: `Array<${inner.tsType}>`, isNullable: true}
+    // `[User]` may hold null entries, whatever the nullability of the list itself.
+    const element = inner.isNullable ? `${inner.tsType} | null` : inner.tsType
+    return {tsType: `Array<${element}>`, isNullable: true}
   }
   if (isScalarType(type)) {
     const knownScalars = Object.keys(SCALARS)
