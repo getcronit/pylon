@@ -134,8 +134,11 @@ function serverBootstrap(appImport: string, configImport: string | null): string
     `// The app root (dir that CONTAINS \`.pylon\`) derived from THIS entry's own location —\n` +
     `// server.mjs lives at <root>/.pylon/server.mjs. The usePages runtime resolves its build\n` +
     `// artifacts (manifests, SSR chunks, static/public) against this, so the app runs from ANY\n` +
-    `// cwd (e.g. a standalone deploy) without depending on process.cwd().\n` +
-    `globalThis.__PYLON_ROOT__ = __dirname(__dirname(__fileURLToPath(import.meta.url)))\n` +
+    `// cwd (e.g. a standalone deploy) without depending on process.cwd(). On workerd\n` +
+    `// \`import.meta.url\` is undefined and there is no such dir, so the root stays unset.\n` +
+    `if (import.meta.url) {\n` +
+    `  globalThis.__PYLON_ROOT__ = __dirname(__dirname(__fileURLToPath(import.meta.url)))\n` +
+    `}\n` +
     `\n` +
     configLoad +
     `\n` +
