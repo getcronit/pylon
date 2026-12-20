@@ -142,7 +142,21 @@ export const useSentry = <PluginContext extends Record<string, any> = {}>(
     // below. Opt in by adding `useSentry({dsn})` to `plugins` — it is no longer
     // auto-installed by the framework.
     name: 'sentry',
-    middleware: sentry(middlewareOptions),
+    middleware: (c, next) => {
+      // Toucan hands every send to `context.waitUntil`. Where there is no
+      // ExecutionContext, the stand-in of @hono/sentry leaves a failed send
+      // unhandled, and Node exits on that.
+      let context: Pick<typeof c.executionCtx, 'waitUntil'>
+      try {
+        context = c.executionCtx
+      } catch {
+        context = {waitUntil: send => void send.catch(() => {})}
+      }
+      return sentry({context, ...middlewareOptions} as SentryMiddlewareOptions)(
+        c,
+        next
+      )
+    },
     onExecute({args}) {
       if (skipOperation(args)) {
         return
