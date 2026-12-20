@@ -15,7 +15,12 @@ export function renderType(t: TypeRef): string {
 /** A GraphQL description block. Header-level uses no indent; field-level 2. */
 function renderDescription(description: string | undefined, indent: string): string {
   if (!description) return ''
-  return `${indent}"""\n${indent}${description}\n${indent}"""\n`
+  // A bare `"""` would end the block, and a parser only takes the indent off again
+  // when every line has it.
+  const text = description
+    .replace(/"""/g, '\\"""')
+    .replace(/\n(?=.)/g, `\n${indent}`)
+  return `${indent}"""\n${indent}${text}\n${indent}"""\n`
 }
 
 function renderField(f: Field): string {
