@@ -19,7 +19,10 @@ import {topoSortPlugins} from './plugin-order'
 import {resolversToGraphQLResolvers} from '../core/define-pylon'
 import {useUnhandledRoute} from '../plugins/use-unhandled-route'
 import {useViewer} from '../plugins/use-viewer'
-import {useGraphqlErrorLogger} from '../plugins/use-graphql-error-logger'
+import {
+  useGraphqlErrorLogger,
+  yogaLogging
+} from '../plugins/use-graphql-error-logger'
 import {useInContext} from '../plugins/use-in-context'
 import {useStreamContext} from '../plugins/use-stream-context'
 
@@ -325,6 +328,7 @@ export const handler = (options: PylonHandlerOptions, target: Pylon<any> = app) 
   const buildYoga = (schema: ReturnType<typeof buildSchema>) =>
     createYoga({
     graphqlEndpoint: '/graphql',
+    logging: yogaLogging,
     // Dev: surface the REAL error (message + stack) on the GraphQL response and the
     // server log instead of Yoga's default "Unexpected error." masking — so a failing
     // resolver is debuggable in the browser and the terminal. Prod keeps the default

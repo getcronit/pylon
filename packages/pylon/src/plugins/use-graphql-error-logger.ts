@@ -2,6 +2,9 @@ import {handleStreamOrSingleExecutionResult, isOriginalGraphQLError} from '@enve
 import {getLogger} from '../core/logger'
 import type {Plugin} from '../core'
 
+// Errors that have a record. Yoga logs every error it masks, so it reports these once more.
+const logged = new WeakSet<object>()
+
 const logErrors = ({result}: {result: {errors?: readonly any[]}}) => {
   const errors = result.errors
   if (!errors?.length) return
@@ -20,8 +23,31 @@ const logErrors = ({result}: {result: {errors?: readonly any[]}}) => {
       log.debug('graphql client error', {message: err.message, ...fields})
     } else {
       log.error('graphql error', {err: err.originalError ?? err, ...fields})
+      logged.add(err)
     }
   }
+}
+
+const forward =
+  (level: 'debug' | 'info' | 'warn' | 'error') =>
+  (...args: any[]) => {
+    const err = args.find(arg => typeof arg === 'object')
+    if (err && logged.has(err)) return
+    if (err) logged.add(err)
+    const msg = args.filter(arg => arg !== err).join(' ') || 'graphql error'
+    const fields = err ? {err: err.originalError ?? err} : undefined
+    getLogger().withTag('graphql')[level](msg, fields)
+  }
+
+/**
+ * Yoga's `logging` option. By default Yoga writes to the console itself; this sends its log
+ * through the runtime logger, so that `config.logger` covers it as well.
+ */
+export const yogaLogging = {
+  debug: forward('debug'),
+  info: forward('info'),
+  warn: forward('warn'),
+  error: forward('error')
 }
 
 /**

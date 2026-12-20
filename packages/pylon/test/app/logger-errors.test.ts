@@ -1,4 +1,4 @@
-import {afterAll, beforeEach, describe, expect, it} from 'vitest'
+import {afterAll, beforeEach, describe, expect, it, vi} from 'vitest'
 import {ForbiddenError} from '@/auth'
 import {Pylon} from '@/core'
 import {
@@ -7,7 +7,7 @@ import {
   getRootLogger,
   type LogRecord
 } from '@/core/logger'
-import {bootGraphql, subscribe} from './_graphql-app'
+import {bootGraphql, post, subscribe} from './_graphql-app'
 
 const original = getRootLogger()
 let captured: LogRecord[] = []
@@ -128,5 +128,44 @@ describe('graphql error logging (useGraphqlErrorLogger)', () => {
       ['error', 'stream failed'],
       ['error', 'resolver failed']
     ])
+  })
+})
+
+describe("Yoga's own log", () => {
+  it('goes through the runtime logger, with one record per error', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockReturnValue()
+    const app = await bootGraphql(
+      'type Query { hello: String, broken: String }',
+      {
+        Query: {
+          hello: () => 'world',
+          broken: () => {
+            throw new Error('resolver failed')
+          }
+        }
+      },
+      {
+        logger: {sink: r => captured.push(r)},
+        plugins: [
+          {
+            onParams({request}) {
+              const fail = request.headers.has('x-fail')
+              if (fail) throw new Error('plugin failed')
+            }
+          }
+        ]
+      }
+    )
+
+    await post(app, '{ broken }') // has a record from `useGraphqlErrorLogger`
+    await post(app, '{ hello }', {headers: {'x-fail': '1'}}) // only Yoga sees it
+
+    const logged = captured.filter(r => r.level === 'error')
+    expect(logged.map(r => [r.msg, (r.err as Error).message])).toEqual([
+      ['graphql error', 'resolver failed'],
+      ['graphql error', 'plugin failed']
+    ])
+    expect(consoleError).not.toHaveBeenCalled()
+    consoleError.mockRestore()
   })
 })
